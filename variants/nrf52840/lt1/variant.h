@@ -48,6 +48,7 @@
 
 // Status LED
 #define PIN_LED1 (0 + 15) // P0.15
+#undef LED_BUILTIN
 #define LED_BUILTIN PIN_LED1
 #define LED_BLUE PIN_LED1
 #define LED_STATE_ON 1
@@ -62,9 +63,11 @@
 #define GPS_POWER_TOGGLE
 #define GPS_UBLOX
 
-// UART (Serial1 -> GPS)
+// UART (Serial1 -> GPS, Serial2 -> unused spare GPIOs for SerialModule compilation)
 #define PIN_SERIAL1_RX GPS_TX_PIN
 #define PIN_SERIAL1_TX GPS_RX_PIN
+#define PIN_SERIAL2_RX (0 + 7) // P0.07 (unconnected on LT1 V2.251202)
+#define PIN_SERIAL2_TX (0 + 8) // P0.08 (unconnected on LT1 V2.251202)
 
 // SPI (LoRa)
 #define SPI_INTERFACES_COUNT 1

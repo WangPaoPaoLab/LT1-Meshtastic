@@ -88,9 +88,13 @@ jobs:
           TAG="${{ steps.resolve.outputs.tag }}"
           CLEAN_VER="${TAG#v}"
           mkdir -p dist
-          cp upstream-fw/.pio/build/lt1/firmware.uf2 "dist/firmware-lt1-${CLEAN_VER}.uf2"
-          cp upstream-fw/.pio/build/lt1/firmware.hex "dist/firmware-lt1-${CLEAN_VER}.hex"
-          (cd dist && sha256sum "firmware-lt1-${CLEAN_VER}.uf2" "firmware-lt1-${CLEAN_VER}.hex" > SHA256SUMS.txt)
+          UF2=$(ls upstream-fw/.pio/build/lt1/firmware-lt1-*.uf2 upstream-fw/.pio/build/lt1/firmware.uf2 2>/dev/null | head -n 1)
+          HEX=$(ls upstream-fw/.pio/build/lt1/firmware-lt1-*.hex upstream-fw/.pio/build/lt1/firmware.hex 2>/dev/null | head -n 1)
+          OTA=$(ls upstream-fw/.pio/build/lt1/firmware-lt1-*-ota.zip 2>/dev/null | head -n 1 || true)
+          cp "$UF2" "dist/firmware-lt1-${CLEAN_VER}.uf2"
+          cp "$HEX" "dist/firmware-lt1-${CLEAN_VER}.hex"
+          [ -n "$OTA" ] && cp "$OTA" "dist/firmware-lt1-${CLEAN_VER}-ota.zip"
+          (cd dist && sha256sum firmware-lt1-* > SHA256SUMS.txt)
           ls -lh dist
           cat dist/SHA256SUMS.txt
           echo "version=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
