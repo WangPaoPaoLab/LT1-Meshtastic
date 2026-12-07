@@ -1,0 +1,119 @@
+name: Build LT1 Meshtastic Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      meshtastic_ref:
+        description: "Upstream Meshtastic tag/branch (leave empty for latest stable release)"
+        required: false
+        default: ""
+        type: string
+      create_release:
+        description: "Publish compiled UF2/HEX to GitHub Release"
+        required: false
+        default: true
+        type: boolean
+  push:
+    branches: [main]
+    paths:
+      - "variants/**"
+      - ".github/workflows/build-firmware.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout LT1 variant repository
+        uses: actions/checkout@v4
+
+      - name: Resolve Meshtastic version
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_REF: ${{ github.event.inputs.meshtastic_ref }}
+        run: |
+          if [ -n "$INPUT_REF" ]; then
+            TAG="$INPUT_REF"
+          else
+            TAG=$(gh api repos/meshtastic/firmware/releases/latest --jq '.tag_name')
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Using Meshtastic ref: $TAG"
+
+      - name: Clone upstream Meshtastic firmware
+        run: |
+          git clone --depth 1 --branch "${{ steps.resolve.outputs.tag }}" --recurse-submodules --shallow-submodules \
+            https://github.com/meshtastic/firmware.git upstream-fw
+          git -C upstream-fw rev-parse --short=7 HEAD
+
+      - name: Inject LT1 variant
+        run: |
+          rm -rf upstream-fw/variants/nrf52840/lt1
+          cp -r variants/nrf52840/lt1 upstream-fw/variants/nrf52840/lt1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: pio-lt1-${{ runner.os }}-${{ steps.resolve.outputs.tag }}-${{ hashFiles('variants/nrf52840/lt1/platformio.ini') }}
+          restore-keys: |
+            pio-lt1-${{ runner.os }}-${{ steps.resolve.outputs.tag }}-
+            pio-lt1-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: |
+          python -m pip install --upgrade pip
+          pip install platformio
+
+      - name: Build LT1 firmware
+        working-directory: upstream-fw
+        run: |
+          pio run -e lt1
+
+      - name: Package build artifacts
+        id: pkg
+        run: |
+          TAG="${{ steps.resolve.outputs.tag }}"
+          CLEAN_VER="${TAG#v}"
+          mkdir -p dist
+          cp upstream-fw/.pio/build/lt1/firmware.uf2 "dist/firmware-lt1-${CLEAN_VER}.uf2"
+          cp upstream-fw/.pio/build/lt1/firmware.hex "dist/firmware-lt1-${CLEAN_VER}.hex"
+          (cd dist && sha256sum "firmware-lt1-${CLEAN_VER}.uf2" "firmware-lt1-${CLEAN_VER}.hex" > SHA256SUMS.txt)
+          ls -lh dist
+          cat dist/SHA256SUMS.txt
+          echo "version=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-lt1-${{ steps.pkg.outputs.version }}
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.create_release == true }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lt1-${{ steps.resolve.outputs.tag }}
+          name: LT1 Meshtastic ${{ steps.resolve.outputs.tag }}
+          body: |
+            Pure upstream Meshtastic firmware built for **LT1** (nRF52840 + HT-RA62 SX1262).
+
+            - **Upstream Ref**: `${{ steps.resolve.outputs.tag }}`
+            - **Board Variant**: `variants/nrf52840/lt1`
+            - **Flashing**: Double-press `RST` to enter UF2 bootloader and drag `firmware-lt1-${{ steps.pkg.outputs.version }}.uf2` onto the UF2 drive.
+          files: |
+            dist/firmware-lt1-${{ steps.pkg.outputs.version }}.uf2
+            dist/firmware-lt1-${{ steps.pkg.outputs.version }}.hex
+            dist/SHA256SUMS.txt

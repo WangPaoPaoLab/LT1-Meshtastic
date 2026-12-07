@@ -1,0 +1,6 @@
+upstream-fw/
+dist/
+.pio/
+*.uf2
+*.hex
+*.bin
