@@ -8,10 +8,11 @@
 /** Master clock frequency */
 #define VARIANT_MCK (64000000ul)
 
-// Low-frequency clock: keep verified LFRC for maximum compatibility.
-// (Hardware also provides an external 32.768 kHz crystal on P0.00/P0.01.)
-// #define USE_LFXO
+// Low-frequency clock: default to LFRC for maximum compatibility.
+// Build with -DUSE_LFXO (env:lt1_lfxo) to use the external 32.768 kHz crystal (X1 on P0.00/P0.01).
+#ifndef USE_LFXO
 #define USE_LFRC
+#endif
 
 #include "WVariant.h"
 

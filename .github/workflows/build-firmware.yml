@@ -9,7 +9,7 @@ on:
         default: ""
         type: string
       create_release:
-        description: "Publish compiled UF2/HEX to GitHub Release"
+        description: "Publish compiled UF2/HEX/OTA to GitHub Release"
         required: false
         default: true
         type: boolean
@@ -77,10 +77,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install platformio
 
-      - name: Build LT1 firmware
+      - name: Build LT1 firmware (LFRC & LFXO)
         working-directory: upstream-fw
         run: |
           pio run -e lt1
+          pio run -e lt1_lfxo
 
       - name: Package build artifacts
         id: pkg
@@ -88,13 +89,15 @@ jobs:
           TAG="${{ steps.resolve.outputs.tag }}"
           CLEAN_VER="${TAG#v}"
           mkdir -p dist
-          UF2=$(ls upstream-fw/.pio/build/lt1/firmware-lt1-*.uf2 upstream-fw/.pio/build/lt1/firmware.uf2 2>/dev/null | head -n 1)
-          HEX=$(ls upstream-fw/.pio/build/lt1/firmware-lt1-*.hex upstream-fw/.pio/build/lt1/firmware.hex 2>/dev/null | head -n 1)
-          OTA=$(ls upstream-fw/.pio/build/lt1/firmware-lt1-*-ota.zip 2>/dev/null | head -n 1 || true)
-          cp "$UF2" "dist/firmware-lt1-${CLEAN_VER}.uf2"
-          cp "$HEX" "dist/firmware-lt1-${CLEAN_VER}.hex"
-          [ -n "$OTA" ] && cp "$OTA" "dist/firmware-lt1-${CLEAN_VER}-ota.zip"
-          (cd dist && sha256sum firmware-lt1-* > SHA256SUMS.txt)
+          for ENV in lt1 lt1_lfxo; do
+            UF2=$(ls upstream-fw/.pio/build/${ENV}/firmware-${ENV}-*.uf2 upstream-fw/.pio/build/${ENV}/firmware.uf2 2>/dev/null | head -n 1)
+            HEX=$(ls upstream-fw/.pio/build/${ENV}/firmware-${ENV}-*.hex upstream-fw/.pio/build/${ENV}/firmware.hex 2>/dev/null | head -n 1)
+            OTA=$(ls upstream-fw/.pio/build/${ENV}/firmware-${ENV}-*.zip 2>/dev/null | head -n 1 || true)
+            cp "$UF2" "dist/firmware-${ENV}-${CLEAN_VER}.uf2"
+            cp "$HEX" "dist/firmware-${ENV}-${CLEAN_VER}.hex"
+            [ -n "$OTA" ] && cp "$OTA" "dist/firmware-${ENV}-${CLEAN_VER}-ota.zip"
+          done
+          (cd dist && sha256sum firmware-* > SHA256SUMS.txt)
           ls -lh dist
           cat dist/SHA256SUMS.txt
           echo "version=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
@@ -115,9 +118,10 @@ jobs:
             Pure upstream Meshtastic firmware built for **LT1** (nRF52840 + HT-RA62 SX1262).
 
             - **Upstream Ref**: `${{ steps.resolve.outputs.tag }}`
-            - **Board Variant**: `variants/nrf52840/lt1`
-            - **Flashing**: Double-press `RST` to enter UF2 bootloader and drag `firmware-lt1-${{ steps.pkg.outputs.version }}.uf2` onto the UF2 drive.
+            - **Board Variants**:
+              - `firmware-lt1-${{ steps.pkg.outputs.version }}.uf2`: 内部 32k RC 时钟（`USE_LFRC`，兼容性最高）
+              - `firmware-lt1_lfxo-${{ steps.pkg.outputs.version }}.uf2`: 外部 32.768 kHz 晶振（`USE_LFXO`，需板载晶振正常起振，待机更省电）
+            - **Flashing**: Double-press `RST` to enter UF2 bootloader and drag the target `.uf2` onto the UF2 drive.
           files: |
-            dist/firmware-lt1-${{ steps.pkg.outputs.version }}.uf2
-            dist/firmware-lt1-${{ steps.pkg.outputs.version }}.hex
+            dist/firmware-*
             dist/SHA256SUMS.txt
